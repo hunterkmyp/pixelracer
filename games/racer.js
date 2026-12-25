@@ -4539,10 +4539,23 @@ GameHub.register({
             closeName(); page = "main"; keys.clear(); held.clear(); splats = []; shake = 0; mode = "drive"; run = null; resetCar(); makeTraffic();
             jr = daily ? rng(today() * 1000 + kind) : Math.random; er = daily ? rng(today() * 1000 + 500 + kind) : Math.random;
             const board = daily ? `day${today()}-${kind ? "fly" : "taxi"}` : kind ? "fly" : "taxi";
-            run = { time: kind ? 110 : 100, money: 0, count: 0, gauge: 0.4, boost: 0, combo: 0, horn: 0, over: false, job: null, tg: null, ev: null, evT: 18, evLeft: 0, newBest: false, beep: 10, hold: 0, care: 100, path: [], perks: [], offer: null, board, daily };
+            run = { time: kind ? 110 : 100, money: 0, count: 0, gauge: 0.4, boost: 0, combo: 0, horn: 0, over: false, job: null, tg: null, ev: null, evT: 18, evLeft: 0, newBest: false, beep: 10, hold: 0, care: 100, path: [], perks: [], offer: null, board, daily, cast: [] };
             run.time += stats().time;
+            if (!daily && !kind) pickCast();
             run.tg = kind ? padSpot(60, 180) : roadSpot(80, 200); run.tg.type = "pick"; best = store.get(bestKey(), 0); pickSong(); audio();
             say(kind ? "청록 빛기둥의 착륙장에 내려 택배를 실으세요" : "청록색 빛기둥에서 손님을 태우세요", 4);
+        }
+        /* 이번 영업에 나올 단골 5명: 친한 손님 2, 처음 보는 손님 1, 나머지는 무작위. 지난번에 안 나온 손님 먼저 */
+        const CAST = 5;
+        function pickCast() {
+            const last = P.lastCast || [], n = (s) => P.story[s.id] | 0;
+            const open = STORIES.slice(0, unlockedCount(P.jobs)).filter((s) => n(s) < s.ch.length);
+            const mix = open.map((s) => [(last.includes(s.id) ? 1 : 0) + Math.random(), s]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+            const cast = [], add = (list, k) => { for (const s of list) if (k > 0 && cast.length < CAST && !cast.includes(s)) { cast.push(s); k--; } };
+            add(mix.filter((s) => n(s) > 0).sort((x, y) => n(y) - n(x)), 2);
+            add(mix.filter((s) => !n(s)), 1);
+            add(mix, CAST);
+            run.cast = cast; P.lastCast = cast.map((s) => s.id);
         }
         function endRun() { run.over = true; run.offer = null; engine(false, 0); if (run.money > best && !run.daily) { best = run.money; run.newBest = true; store.set(bestKey(), best); } bank(run); finishJingle(run.newBest ? 1 : 4); }
         function offerPerk() {
@@ -4556,16 +4569,12 @@ GameHub.register({
             if (R.daily) jr = rng(today() * 1000 + R.count * 10 + (tg.type === "pick" ? 1 : 2) + kind * 5);   /* 일마다 다시 고정 */
             if (tg.type === "pick") {
                 let st = null;
-                if (!R.daily && !kind) {
-                    const open = STORIES.slice(0, unlockedCount(P.jobs)).filter((s) => (P.story[s.id] | 0) < s.ch.length && s.id !== R.lastSt);
-                    const fresh = open.filter((s) => !(P.story[s.id] | 0));
-                    if (open.length && jr() < 0.45) { const pool = fresh.length && jr() < 0.5 ? fresh : open; st = pool[jn(pool.length)]; }
-                }
+                if (R.cast.length && jr() < 0.45) st = R.cast.splice(jn(R.cast.length), 1)[0];   /* 한 영업에 한 번씩만 */
                 const next = kind ? padSpot(120, 300) : st && st.t === "long" ? roadSpot(320, 520) : roadSpot(180, 380); next.type = "drop";
                 const dist = kind ? far(next, car) + Math.abs(next.y - car.y) : Math.abs(next.x - car.x) + Math.abs(next.z - car.z);
                 R.job = { dist, t: 0, limit: dist / (kind ? 14 : 12) + 10, mul: 1, f: FARES[jn(FARES.length)], item: PARCELS[jn(PARCELS.length)], st: null, vip: false };
                 const J = R.job;
-                if (st) { J.st = st; R.lastSt = st.id; if (st.t === "long") J.limit += 8; }
+                if (st) { J.st = st; if (st.t === "long") J.limit += 8; }
                 else if (!R.daily && rankOf(P.jobs) >= 2 && jr() < 0.15) J.vip = true;
                 R.time += kind ? 14 : 12; R.care = 100; R.tg = next; play("go", 0.5);
                 if (J.st) say(`${J.st.n}: ${J.st.ch[P.story[J.st.id] | 0][0]}`, 6);
@@ -4945,7 +4954,7 @@ GameHub.register({
             update(dt); draw3d(dt); drawHud(dt); music(mode === "drive" && !run.over);
         }
         setTheme(); resize(); makeTraffic(); toMenu(); raf = requestAnimationFrame(frame);
-        if (window.__racerTest) window.__racerTest.peek = () => ({ P, page, take: (i) => { if (run.offer) run.offerAt = -9; takePerk(i); }, reach: () => reached(), end: () => { run.time = 0.001; },  step: (dt) => update(dt), car, run, mode, kind, traffic, city: CITY, keys, buttons, press: (k) => press(k), event: () => startEvent(), info: renderer.info });
+        if (window.__racerTest) window.__racerTest.peek = () => ({ P, page, cast: run && run.cast.map((c) => c.id), take: (i) => { if (run.offer) run.offerAt = -9; takePerk(i); }, reach: () => reached(), end: () => { run.time = 0.001; },  step: (dt) => update(dt), car, run, mode, kind, traffic, city: CITY, keys, buttons, press: (k) => press(k), event: () => startEvent(), info: renderer.info });
         return {
             key, keyup,
             stop() {
