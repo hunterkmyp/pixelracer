@@ -1,0 +1,17 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>픽셀 레이서</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#10121c">
+<link rel="manifest" href="manifest.json">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#10121c;overscroll-behavior:none;touch-action:none}#game{position:fixed;inset:0}#ios{position:fixed;left:8px;right:8px;bottom:8px;z-index:9;display:none;background:#000c;color:#fff;font:13px sans-serif;padding:8px 10px;border-radius:10px;text-align:center}</style></head>
+<body><div id="game"></div><div id="ios">전체화면으로 하려면: 공유 버튼 → "홈 화면에 추가" (누르면 닫힘)</div>
+<script>
+window.GameHub={register(g){this.g=g}};
+</script>
+<script src="games/racer.js"></script>
+<script>
+const el=document.getElementById("game");
+const inst=GameHub.g.start({el,clearOver(){},over(){},status(){}});
+addEventListener("keydown",e=>inst.key&&inst.key(e));addEventListener("keyup",e=>inst.keyup&&inst.keyup(e));
+addEventListener("contextmenu",e=>e.preventDefault());
+if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone){const b=document.getElementById("ios");b.style.display="block";b.onclick=()=>b.remove();setTimeout(()=>b.remove(),9000)}
+</script></body></html>
