@@ -3989,11 +3989,12 @@ GameHub.register({
                 }` });
         postScene.add(new T.Mesh(new T.PlaneGeometry(2, 2), postMat));
 
-        let W = 1, H = 1, DPR = 1, PW = 1, PH = 1, pix = 1;
+        let W = 1, H = 1, DPR = 1, PW = 1, PH = 1, pix = 1, res = 560, slowSum = 0, slowN = 0;
         function resize() {
             W = Math.max(1, root.clientWidth); H = Math.max(1, root.clientHeight); DPR = Math.min(window.devicePixelRatio || 1, 2);
-            pix = clamp(310 / Math.min(W, H), 0.25, 1); PW = Math.max(2, Math.round(W * pix)); PH = Math.max(2, Math.round(H * pix));
-            renderer.setPixelRatio(1); renderer.setSize(PW, PH, false); RT.setSize(PW, PH); postMat.uniforms.px.value.set(1 / PW, 1 / PH);
+            /* 짧은 변 res 픽셀로 그림. 폰은 화면 배율(DPR)까지 활용 */
+            pix = clamp(res / Math.min(W, H), 0.25, DPR); PW = Math.max(2, Math.round(W * pix)); PH = Math.max(2, Math.round(H * pix));
+            renderer.setPixelRatio(1); renderer.setSize(PW, PH, false); RT.setSize(PW, PH); const bk = Math.max(1, Math.min(PW, PH) / 310); postMat.uniforms.px.value.set(bk / PW, bk / PH);   /* 해상도가 올라가도 번짐 크기는 같게 */
             hud.width = Math.round(W * DPR); hud.height = Math.round(H * DPR);
             cam.aspect = W / H; cam.updateProjectionMatrix();
         }
@@ -4635,6 +4636,8 @@ GameHub.register({
         function frame(now) {
             if (!alive) return; raf = requestAnimationFrame(frame);
             const raw = (now - last) / 1000, dt = clamp(raw, 0, 0.05); last = now;
+            /* 느린 컴퓨터·폰에서는 해상도를 한 단계씩 낮춤 (평균 40프레임 미만이 이어질 때) */
+            if (raw > 0 && raw < 0.2) { slowSum += raw; if (++slowN >= 120) { if (slowSum / slowN > 1 / 40 && res > 360) { res = res > 440 ? 440 : 360; resize(); } slowSum = 0; slowN = 0; } }
             if (window.GameHub.paused && GameHub.paused()) { engine(false, 0); music(false); return; }
             if (root.clientWidth !== W || root.clientHeight !== H) resize();
             update(dt); draw3d(dt); drawHud(dt); music(mode === "drive" && !run.over);
