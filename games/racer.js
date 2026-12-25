@@ -4028,7 +4028,7 @@ GameHub.register({
 
 
         /* ── 무대 만들기 ── */
-        let world = null, TK = null, S = STAGES[0], dyn = null;
+        let beamT = null, world = null, TK = null, S = STAGES[0], dyn = null;
         function dispose(o) { o.traverse((n) => { if (n.geometry && !Object.values(carCache).includes(n.geometry)) n.geometry.dispose(); const ms = Array.isArray(n.material) ? n.material : n.material ? [n.material] : []; for (const m of ms) if (m !== carMat) { if (m.map && m.map !== GLOW) m.map.dispose(); m.dispose(); } }); }
         const at = (s, x, h) => {   /* 도로 좌표(거리, 좌우, 높이) → 공간 좌표 */
             const f = clamp(s / STEP, 0, TK.n - 1.001), i = Math.floor(f), u = f - i, a = TK.pts[i], b = TK.pts[i + 1];
@@ -4040,6 +4040,7 @@ GameHub.register({
 
         function buildStage(i, seed) {
             if (world) { scene.remove(world); dispose(world); }
+            beamT = null;
             S = STAGES[i]; TK = makeTrack(S.len, seed == null ? S.seed : seed); world = new T.Group(); scene.add(world);
             const R = rng(S.seed * 7 + 5), lam = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), basic = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
             scene.fog = new T.Fog(S.fog, 90, 620); carLift.value = S.night * 0.5;
@@ -4109,9 +4110,10 @@ GameHub.register({
                 const sm = new T.Mesh(new T.PlaneGeometry(11, 3.4), new T.MeshBasicMaterial({ map: signTex(R), color: S.night > 0.5 ? 0xbfc6c2 : 0xffffff })); sm.position.set(n % 2 ? 2.5 : -2.5, 8.6, -0.35); sm.rotation.y = Math.PI; gr.add(sm);
                 place(gr, s, 0, 0); gr.rotation.y += Math.PI; world.add(gr);
             }
+            const boards = BRANDS.map((_, n) => new T.MeshBasicMaterial({ map: boardTex(n) }));
             for (let s = 140, n = 0; s < TK.L + 100; s += 125, n++) {
                 const sd = (n % 2 ? 1 : -1), gr = new T.Group();
-                const bd = new T.Mesh(new T.PlaneGeometry(17, 8.5), new T.MeshBasicMaterial({ map: boardTex(n + i * 3) })); gr.add(bd);
+                const bd = new T.Mesh(new T.PlaneGeometry(17, 8.5), boards[(n + i * 3) % boards.length]); gr.add(bd);
                 const p = new T.Mesh(new T.BoxGeometry(0.5, 30, 0.5), poleM); p.position.y = -18; gr.add(p);
                 gr.position.set(...at(s, sd * (HALF + 11), 9)); gr.rotation.y = -info(s).th + sd * 0.35; world.add(gr);
             }
@@ -4140,9 +4142,9 @@ GameHub.register({
             const tl = []; for (const sd of [-1, 1]) { const l = sprite(0xff2a3a, isMe ? 1.3 : 1.1, 0.55 + S.night * 0.45); l.position.set(sd * 0.7, 0.95, back); gr.add(l); tl.push(l); }
             const fl = []; for (const sd of [-1, 1]) { const l = sprite(0x6fc8ff, 1.8, 0); l.position.set(sd * 0.45, 0.6, back - 0.5); gr.add(l); fl.push(l); }
             if (S.night > 0.2) {
-                const bt = tex(64, 128, (c) => { const r = c.createLinearGradient(0, 128, 0, 0); r.addColorStop(0, "rgba(255,246,220,.75)"); r.addColorStop(1, "rgba(255,246,220,0)"); c.fillStyle = r; c.filter = "blur(4px)"; c.beginPath(); c.moveTo(22, 128); c.lineTo(42, 128); c.lineTo(60, 8); c.lineTo(4, 8); c.fill(); });
+                if (!beamT) beamT = tex(64, 128, (c) => { const r = c.createLinearGradient(0, 128, 0, 0); r.addColorStop(0, "rgba(255,246,220,.75)"); r.addColorStop(1, "rgba(255,246,220,0)"); c.fillStyle = r; c.filter = "blur(4px)"; c.beginPath(); c.moveTo(22, 128); c.lineTo(42, 128); c.lineTo(60, 8); c.lineTo(4, 8); c.fill(); });
                 const pg = new T.PlaneGeometry(7, 16); pg.rotateX(-Math.PI / 2); pg.rotateY(Math.PI);
-                const beam = new T.Mesh(pg, new T.MeshBasicMaterial({ map: bt, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: (isMe ? 0.36 : 0.18) * S.night, polygonOffset: true, polygonOffsetFactor: -5 })); beam.position.set(0, 0.1, front + 8); gr.add(beam);
+                const beam = new T.Mesh(pg, new T.MeshBasicMaterial({ map: beamT, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: (isMe ? 0.36 : 0.18) * S.night, polygonOffset: true, polygonOffsetFactor: -5 })); beam.position.set(0, 0.1, front + 8); gr.add(beam);
             }
             world.add(gr); return { gr, m, tl, fl };
         }
@@ -4163,6 +4165,7 @@ GameHub.register({
             const civ = ["sedan", "suv", "van", "taxi", "truck", "delivery", "police", "ambulance", "hatchback-sports", "garbage-truck", "truck-flat"];
             traffic = []; for (let s = 150, k = 0; s < TK.L + 250; s += 55 + R() * 55, k++) traffic.push({ model: civ[Math.floor(R() * civ.length)], s, x: LANES[Math.floor(R() * 4)], v: 13 + R() * 9, o: null, passed: false });
             curBest = store.get("best3d." + stageI, null);
+            CAR_LIST.forEach((m) => { if (!m.startsWith("tractor")) carGeo(m); });   /* 달리는 중 끊기지 않게 미리 만듦 */
             pickSong(); audio(); say(touchy ? "가속은 자동 · 커브에서 드리프트" : "↑ 가속 · 스페이스 드리프트 · Z 부스트", 4);
         }
 
